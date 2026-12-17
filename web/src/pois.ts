@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { num } from './i18n';
-import type { PointLayer } from './layers';
+import type { LayerPoint, PointLayer } from './layers';
 import type { World } from './world';
 
 /**
@@ -41,20 +41,21 @@ const MAX_POI_SPRITES = 35;
 // and stand taller, than the OSM places.
 const DATA_RADIUS = 320;
 const MAX_DATA_SPRITES = 45;
+// Only the nearest points show all their attributes; the rest just a name.
+const DETAILED = 6;
 
-function labelTexture(text: string, colour: string, scale = 1, sub = ''): Label {
+/** A text plate; `sub` lines go below the title, `frame` draws its border in `colour`. */
+function labelTexture(text: string, colour: string, scale = 1, sub: string[] = [], frame = false): Label {
   const pad = 12;
   const font = `600 ${Math.round(30 * scale)}px ui-monospace, Menlo, monospace`;
   const small = `400 ${Math.round(22 * scale)}px ui-monospace, Menlo, monospace`;
   const probe = document.createElement('canvas').getContext('2d')!;
   probe.font = font;
   let tw = probe.measureText(text).width;
-  if (sub) {
-    probe.font = small;
-    tw = Math.max(tw, probe.measureText(sub).width);
-  }
+  probe.font = small;
+  for (const l of sub) tw = Math.max(tw, probe.measureText(l).width);
   const w = Math.ceil(tw) + pad * 2;
-  const h = Math.round((sub ? 76 : 46) * scale);
+  const h = Math.round((46 + 30 * sub.length) * scale);
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -68,15 +69,15 @@ function labelTexture(text: string, colour: string, scale = 1, sub = ''): Label 
   g.moveTo(r, 0); g.arcTo(w, 0, w, h, r); g.arcTo(w, h, 0, h, r);
   g.arcTo(0, h, 0, 0, r); g.arcTo(0, 0, w, 0, r); g.closePath();
   g.fill();
-  g.strokeStyle = 'rgba(255,255,255,.16)';
-  g.lineWidth = 1.5;
+  g.strokeStyle = frame ? colour : 'rgba(255,255,255,.16)';
+  g.lineWidth = frame ? 4 : 1.5;
   g.stroke();
   g.fillStyle = colour;
-  if (sub) {
+  if (sub.length) {
     g.fillText(text, pad, 25 * scale);
     g.font = small;
-    g.fillStyle = 'rgba(232,230,225,.75)';
-    g.fillText(sub, pad, 55 * scale);
+    g.fillStyle = 'rgba(232,230,225,.8)';
+    sub.forEach((l, i) => g.fillText(l, pad, (55 + 30 * i) * scale));
   } else {
     g.fillText(text, pad, h / 2 + 1);
   }
@@ -152,7 +153,6 @@ export class PoiLayer {
   readonly scene: THREE.Scene;
   readonly world: World;
   private readonly sets = new Map<string, PoiData>();
-  showPois = true;
   showStreets = true;
   /** A game is on: data layers and place labels make way for its targets. */
   quiet = false;
@@ -219,6 +219,19 @@ export class PoiLayer {
     this.clearPois();
   }
 
+  /** Any OpenStreetMap labels on: street names or a place category. */
+  get osmOn(): boolean {
+    return this.showStreets || this.enabled.size > 0;
+  }
+
+  /** All OpenStreetMap labels on or off at once. */
+  setOsm(on: boolean): void {
+    this.showStreets = on;
+    this.enabled.clear();
+    if (on) for (const k of Object.keys(CATEGORY_STYLE)) this.enabled.add(k);
+    this.clearPois();
+  }
+
   private poiSprite(p: Poi): THREE.Group {
     const style = CATEGORY_STYLE[p.c] ?? CATEGORY_STYLE.shop;
     const cacheKey = `${p.n}|${p.c}`;
@@ -258,12 +271,17 @@ export class PoiLayer {
     return g;
   }
 
-  /** A data point: a tall pin in the layer's colour, its label above. */
-  private dataSprite(layer: PointLayer, n: string, d: string): THREE.Group {
-    const cacheKey = `data|${layer.colour}|${n}|${d}`;
+  /**
+   * A data point, built to stand apart from the OSM places: a ring on the
+   * ground, a tall pin with a large head, and a plate framed in the layer's
+   * colour carrying its attributes.
+   */
+  private dataSprite(layer: PointLayer, p: LayerPoint, detailed: boolean): THREE.Group {
+    const lines = detailed ? p.a : p.a.slice(0, 1);
+    const cacheKey = `data|${layer.colour}|${p.n}|${lines.join('|')}`;
     let entry = this.texCache.get(cacheKey);
     if (!entry) {
-      entry = labelTexture(n, layer.colour, 1, d);
+      entry = labelTexture(p.n, layer.colour, 1, lines, true);
       this.texCache.set(cacheKey, entry);
     }
     const g = new THREE.Group();
@@ -274,21 +292,28 @@ export class PoiLayer {
     spr.renderOrder = 21;
     const scale = 0.034;
     spr.scale.set(entry.w * scale, entry.h * scale, 1);
-    spr.position.y = 5.2;
+    // standing on the pin's head however many lines it has
+    spr.center.set(0.5, 0);
+    spr.position.y = 5.6;
     g.add(spr);
     const colour = new THREE.Color(layer.colour);
-    const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0),
+    const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0),
                                 new THREE.MeshBasicMaterial({ color: colour }));
-    head.position.y = 3.6;
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.4, 6),
-                                new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.6 }));
-    stem.position.y = 1.7;
-    g.add(head, stem);
+    head.position.y = 4.6;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 4.2, 6),
+                                new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.7 }));
+    stem.position.y = 2.1;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.6, 28),
+                                new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.85,
+                                                              depthWrite: false, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.12;
+    g.add(head, stem, ring);
     return g;
   }
 
   private updateData(x: number, z: number): void {
-    const near: [number, PointLayer, { x: number; z: number; n: string; d: string }][] = [];
+    const near: [number, PointLayer, LayerPoint][] = [];
     for (const l of this.layers.values()) {
       if (!l.on) continue;
       for (const p of l.points) {
@@ -298,11 +323,12 @@ export class PoiLayer {
     }
     near.sort((a, b) => a[0] - b[0]);
     const wanted = new Set<string>();
-    for (const [, l, p] of near.slice(0, MAX_DATA_SPRITES)) {
-      const key = `${l.id}|${p.x},${p.z},${p.n}`;
+    for (const [i, [, l, p]] of near.slice(0, MAX_DATA_SPRITES).entries()) {
+      const detailed = i < DETAILED;
+      const key = `${l.id}|${p.x},${p.z},${p.n}|${detailed}`;
       wanted.add(key);
       if (this.dataMounted.has(key)) continue;
-      const obj = this.dataSprite(l, p.n, p.d);
+      const obj = this.dataSprite(l, p, detailed);
       obj.position.set(p.x, this.world.height(p.x, p.z), p.z);
       this.dataMounted.set(key, obj);
       this.dataGroup.add(obj);
@@ -427,10 +453,10 @@ export class PoiLayer {
   update(x: number, z: number): void {
     this.updateData(x, z);
     this.dataGroup.visible = !this.quiet;
-    this.group.visible = this.showPois && !this.quiet;
+    this.group.visible = !this.quiet;
     this.streetGroup.visible = this.showStreets;
 
-    if (this.showPois) {
+    if (this.enabled.size) {
       const near: [number, Poi][] = [];
       for (const set of this.sets.values()) for (const p of set.pois) {
         if (!this.enabled.has(p.c)) continue;

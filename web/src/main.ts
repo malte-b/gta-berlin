@@ -404,12 +404,11 @@ addEventListener('keydown', (e) => {
       hud.hint(t(flying ? 'hint.flyOn' : 'hint.flyOff'));
       break;
     }
-    // Places and street names share one key; the per-category toggles were more
-    // keyboard than the feature was worth.
+    // All OpenStreetMap labels on one key; the layer panel switches them singly.
     case 'KeyT': {
-      const on = !(pois.showPois && pois.showStreets);
-      pois.showPois = on;
-      pois.showStreets = on;
+      const on = !pois.osmOn;
+      pois.setOsm(on);
+      layerPanel.render();
       hud.hint(t(on ? 'hint.labelsOn' : 'hint.labelsOff'));
       break;
     }

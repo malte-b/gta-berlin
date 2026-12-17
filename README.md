@@ -44,7 +44,7 @@ uses - street names and places, data layers, game targets - is built here
 | `C` | camera: third person · close · first person |
 | `N` | day / night |
 | `G` | shadows on / off |
-| `T` | labels · `L` data layers · `M` minimap zoom · `X` respawn |
+| `T` | OSM labels · `L` layers · `M` minimap zoom · `X` respawn |
 | link | copies a URL pointing at exactly where you are standing |
 | `P` | game modes; during a game `P` or `Esc` pauses, with resume, restart and quit |
 
@@ -141,8 +141,12 @@ back.
 
 ### Data layers
 
-Other datasets appear in the city as labelled pins. `L` opens the panel, where
-each layer can be switched on and off.
+Other datasets appear in the city as pins that stand apart from the OSM
+places: a ring on the ground, a tall pin and a plate framed in the layer's
+colour with its attributes (all of them on the nearest six points, the first
+on the rest). `L` opens the panel, where each data layer, the street names and
+each OSM place category can be switched on and off; `T` switches all OSM
+labels at once.
 
 Baked by `pipeline/build_layers.py`, from the list in `pipeline/layers.json`.
 
@@ -154,13 +158,17 @@ Baked by `pipeline/build_layers.py`, from the list in `pipeline/layers.json`.
   own capabilities, and writes `web/public/data/layers/`, shared by the
   Kreuzberg build and all of Berlin. Public toilets and schools
   are included as examples. Lines and areas are placed at their centre.
-* **Dropped in at runtime.** Drag a GeoJSON or CSV file onto the game, or use
-  the panel's button. It is read in the browser and never uploaded. GeoJSON
-  may be WGS84, EPSG:25833 or Web Mercator. CSV needs `lat`/`lon` columns
-  (or `breite`/`länge`) or `x`/`y` in EPSG:25833, with commas, semicolons and
-  German decimal commas all accepted. The label comes from `name`,
-  `bezeichnung`, `titel` and the like. Points more than 60 km from Berlin are
-  left out, which catches swapped columns.
+* **Added at runtime.** Drag a GeoJSON or CSV file onto the game, use the
+  panel's file button, or load a feature type from a WFS (paste the service
+  address, pick the type). Files are read in the browser and never uploaded;
+  a WFS is asked directly from the browser for GeoJSON in WGS84 (up to 10,000
+  features), so the service must send CORS headers - gdi.berlin.de does.
+  An import dialog then picks the layer name, the coordinate columns (CSV),
+  the label column and which columns to show at the point; known names
+  (`lat`/`lon`, `breite`/`länge`, `x`/`y`, `name`, `bezeichnung`, ...) are
+  preselected. GeoJSON may be WGS84, EPSG:25833 or Web Mercator; lat/lon
+  written the wrong way round is turned. Commas, semicolons and German decimal
+  commas are all accepted. Points more than 60 km from Berlin are left out.
 
 Only open, non-personal data belongs in a layer.
 
