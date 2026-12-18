@@ -33,7 +33,7 @@ export interface PointLayer {
   colour: string;
   points: LayerPoint[];
   on: boolean;
-  /** Baked layers came with the game; uploads can be removed again. */
+  /** Baked layers came with the game and have translated names. */
   uploaded: boolean;
   attribution?: string;
 }

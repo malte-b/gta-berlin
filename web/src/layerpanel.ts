@@ -223,22 +223,24 @@ export class LayerPanel {
   }
 
   private row(l: PointLayer): HTMLElement {
-    // baked layers have a name in each language; uploads keep their own
-    const row = check(!l.uploaded && has(`layer.${l.id}`) ? t(`layer.${l.id}`) : l.name, l.colour, l.on,
-                      (on) => { l.on = on; });
+    const row = check(label(l), l.colour, l.on, (on) => { l.on = on; });
     if (l.attribution) row.title = l.attribution;
     row.append(h('span', { className: 'count', textContent: String(l.points.length) }));
-    if (l.uploaded) {
-      const del = h('button', { textContent: '×', title: t('layers.remove') });
-      del.addEventListener('click', (e) => {
-        e.preventDefault();
-        this.pois.removeLayer(l.id);
-        this.render();
-      });
-      row.append(del);
-    }
+    // baked layers too: removed until the next reload
+    const del = h('button', { textContent: '×', title: t('layers.remove') });
+    del.addEventListener('click', (e) => {
+      e.preventDefault();
+      this.pois.removeLayer(l.id);
+      this.render();
+    });
+    row.append(del);
     return row;
   }
+}
+
+/** Baked layers have a name in each language; uploads keep their own. */
+function label(l: PointLayer): string {
+  return !l.uploaded && has(`layer.${l.id}`) ? t(`layer.${l.id}`) : l.name;
 }
 
 /** document.createElement with properties and children. */
